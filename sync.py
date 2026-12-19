@@ -27,7 +27,7 @@ STATE.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("POOL_FILE", str(STATE / "pool.json"))
 
 COUNTRY_CAPS = {"JP": 16, "KR": 16, "TW": 4, "TH": 4, "VN": 4, "SG": 2}
-TOTAL_CAP = 40
+TOTAL_CAP = int(os.environ.get("TOTAL_CAP", "40"))
 MIN_PUBLISH = 5
 
 
@@ -141,7 +141,21 @@ def run_light():
     save_json("stability.json", stab)
 
     picked = cap_candidates(qualified, stab)
+    # Public coarse pass publishes two files: the latest candidate set
+    # (candidates.json, the only file the private fine pass reads) and the
+    # accumulated residential pool (residential_pool.json, history record).
     save_json("candidates.json", {"generated_at": now_iso(), "nodes": picked})
+    rpool = load_json("residential_pool.json", {})
+    entries = rpool.get("nodes") or {}
+    for n in qualified:
+        e = dict(n)
+        e["last_seen"] = ts
+        entries[key_of(n)] = e
+    entries = {k: v for k, v in entries.items()
+               if ts - v.get("last_seen", ts) < 21 * 86400}
+    save_json("residential_pool.json",
+              {"generated_at": now_iso(), "count": len(entries), "nodes": entries})
+    print(f"[light] residential pool size {len(entries)}")
     dist = Counter((n.get("CountryShort") or "?").upper() for n in picked)
     grades = Counter(n["verdict"]["grade"] for n in picked)
     print(f"[light] qualified {len(qualified)}, candidates {len(picked)} "
@@ -235,7 +249,7 @@ def run_heavy():
     if cand.get("generated_at"):
         try:
             gen = datetime.strptime(cand["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
-            age_ok = (datetime.now(timezone.utc).replace(tzinfo=None) - gen).total_seconds() < 4 * 3600
+            age_ok = (datetime.now(timezone.utc).replace(tzinfo=None) - gen).total_seconds() < 7 * 3600
         except Exception:
             pass
     if not nodes or not age_ok:
@@ -327,8 +341,8 @@ def run_heavy():
                                  "stats": stats_out})
     print("[heavy] published OK")
 
-    # Daily summary (09:xx Singapore = 01:xx UTC) via notify worker, silent otherwise.
-    if datetime.now(timezone.utc).hour == 1 and os.environ.get("NOTIFY_URL"):
+    # Daily summary via notify worker to the existing Telegram bot.
+    if os.environ.get("NOTIFY_URL"):
         try:
             text = (f"家宽优选日报：实测通过 {len(passed)} 台 {dict(dist)}，"
                     f"延迟 {delays[0] if delays else '-'}~{delays[-1] if delays else '-'}ms，"
