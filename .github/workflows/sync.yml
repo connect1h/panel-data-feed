@@ -1,0 +1,41 @@
+name: Data sync
+
+on:
+  schedule:
+    # Coarse pass every 3 hours (offset from the hour).
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run coarse pass
+        run: python3 sync.py light
+
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git add state/
+          if git diff --cached --quiet; then
+            echo "state unchanged"
+          else
+            git commit -m "Update sync state"
+            git push
+          fi
