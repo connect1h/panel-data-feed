@@ -2,8 +2,8 @@ name: Data sync
 
 on:
   schedule:
-    # Coarse pass every 3 hours (offset from the hour).
-    - cron: '17 */3 * * *'
+    # Coarse pass every 6 hours (offset from the hour).
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
